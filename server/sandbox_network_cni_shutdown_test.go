@@ -72,6 +72,7 @@ wait
 	s.enqueueNetworkCleanup(task)
 
 	deadline := time.Now().Add(5 * time.Second)
+
 	for {
 		if _, err := os.Stat(held); err == nil {
 			break
