@@ -1,0 +1,33 @@
+name: CNI teardown regression
+on:
+  push:
+    branches: [verify/cni-del-10742]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GOFLAGS: -mod=vendor -buildvcs=false
+      TAGS: test containers_image_ostree_stub exclude_graphdriver_btrfs btrfs_noversion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Set up native dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgpgme-dev libseccomp-dev conmon
+          mkdir -p "$HOME/.config/containers"
+          cp test/policy.json "$HOME/.config/containers/policy.json"
+          go version
+      - name: Run network and sandbox regression tests
+        run: |
+          go test -count=1 -tags "$TAGS" -timeout 8m -v ./server -run '^(TestNetworkStop.*|TestNetworkCleanup.*|TestRollbackNetwork.*|TestPermanentCNIDelete.*|TestServer)$' -ginkgo.focus='PodSandboxRemoveNetworkRetry' -ginkgo.fail-on-empty -ginkgo.no-color
+      - name: Run cleanup and sandbox package tests
+        run: go test -count=1 -tags "$TAGS" -timeout 8m ./internal/resourcestore ./internal/lib/sandbox
