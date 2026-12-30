@@ -28,7 +28,8 @@ func (s *Server) networkCleanupDir() string {
 func (s *Server) recordFailedRestore(
 	ctx context.Context, sb *sandbox.Sandbox, pending map[string]*pendingNetworkCleanup,
 ) error {
-	if sb.HostNetwork() || sb.NetworkStopped() || sb.PodNetwork() == types.PodNetwork_POD_NETWORK_ISOLATED {
+	if sb.HostNetwork() || sb.NetworkStopped() ||
+		sb.PodNetwork() == types.PodNetwork_POD_NETWORK_ISOLATED {
 		return nil
 	}
 
@@ -38,7 +39,7 @@ func (s *Server) recordFailedRestore(
 	}
 
 	// LoadSandbox already releases managed namespaces on error.
-	task := newPendingNetworkCleanup(sb, pod, nil)
+	task := newPendingNetworkCleanup(sb, &pod, nil)
 	if err := s.saveNetworkCleanup(task); err != nil {
 		return err
 	}
@@ -50,7 +51,8 @@ func (s *Server) recordFailedRestore(
 
 func (s *Server) saveNetworkCleanup(task *pendingNetworkCleanup) error {
 	dir := s.networkCleanupDir()
-	if !filepath.IsAbs(dir) || !filepath.IsLocal(task.Pod.ID) || filepath.Base(task.Pod.ID) != task.Pod.ID {
+	if !filepath.IsAbs(dir) || !filepath.IsLocal(task.Pod.ID) ||
+		filepath.Base(task.Pod.ID) != task.Pod.ID {
 		return errors.New("invalid network cleanup directory or sandbox ID")
 	}
 
@@ -58,6 +60,7 @@ func (s *Server) saveNetworkCleanup(task *pendingNetworkCleanup) error {
 		return err
 	}
 
+	//nolint:musttag // Preserve the field names of the embedded ocicni and hostport types.
 	data, err := json.Marshal(task)
 	if err != nil {
 		return err
@@ -107,6 +110,7 @@ func (s *Server) readNetworkCleanup(path string) (*pendingNetworkCleanup, error)
 	}
 
 	task := &pendingNetworkCleanup{path: path}
+	//nolint:musttag // Read the original ocicni and hostport types without a second schema.
 	if err := json.Unmarshal(data, task); err != nil {
 		return nil, err
 	}
@@ -130,7 +134,8 @@ func (s *Server) readNetworkCleanup(path string) (*pendingNetworkCleanup, error)
 			}
 
 			name := filepath.Base(task.Pod.NetNS)
-			if uuid.Validate(name) != nil || pin != filepath.Join(s.config.NamespacesDir, string(kind)+"ns", name) {
+			if uuid.Validate(name) != nil ||
+				pin != filepath.Join(s.config.NamespacesDir, string(kind)+"ns", name) {
 				return nil, fmt.Errorf("invalid %s namespace pin for %s", kind, task.Pod.ID)
 			}
 		}

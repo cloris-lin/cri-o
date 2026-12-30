@@ -30,10 +30,10 @@ type pendingNetworkCleanup struct {
 }
 
 func newPendingNetworkCleanup(
-	sb *sandbox.Sandbox, pod ocicni.PodNetwork, removeNamespaces func() error,
+	sb *sandbox.Sandbox, pod *ocicni.PodNetwork, removeNamespaces func() error,
 ) *pendingNetworkCleanup {
 	task := &pendingNetworkCleanup{
-		Pod:              pod,
+		Pod:              *pod,
 		Ports:            sb.PortMappings(),
 		sb:               sb,
 		removeNamespaces: removeNamespaces,

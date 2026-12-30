@@ -130,7 +130,7 @@ func testNetworkCleanup(t *testing.T, s *Server, id string) *pendingNetworkClean
 		t.Fatal(err)
 	}
 
-	return newPendingNetworkCleanup(sb, pod, nil)
+	return newPendingNetworkCleanup(sb, &pod, nil)
 }
 
 func TestNetworkCleanupRetriesIndependently(t *testing.T) {
@@ -232,11 +232,13 @@ func TestNetworkCleanupShutdown(t *testing.T) {
 
 type waitingHostport struct {
 	hostport.HostPortManager
+
 	started chan context.Context
 }
 
 func (h *waitingHostport) Remove(ctx context.Context, _ string, _ []*hostport.PortMapping) error {
 	h.started <- ctx
+
 	<-ctx.Done()
 
 	return ctx.Err()

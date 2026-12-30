@@ -177,3 +177,32 @@ func TestNetworkCleanupRejectsForeignPin(t *testing.T) {
 		t.Fatal("replay must not unmount another sandbox's pin")
 	}
 }
+
+func TestNetworkCleanupFailedRestore(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	plugin := ocicnitypesmock.NewMockCNIPlugin(gomock.NewController(t))
+	s := newNetworkStopTestServer(t, plugin)
+	sb := newNetworkStopTestSandbox(t)
+	pending := make(map[string]*pendingNetworkCleanup)
+
+	if err := s.recordFailedRestore(ctx, sb, pending); err != nil {
+		t.Fatal(err)
+	}
+
+	task := s.loadNetworkCleanups(ctx)[sb.ID()]
+	if task == nil || pending[sb.ID()] == nil || task.removeNamespaces != nil {
+		t.Fatal("a failed restore should keep only the original network teardown")
+	}
+
+	plugin.EXPECT().TearDownPodWithContext(gomock.Any(), task.Pod).Return(nil)
+
+	if err := s.cleanupNetwork(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(s.loadNetworkCleanups(ctx)) != 0 {
+		t.Fatal("completed DEL was not retired")
+	}
+}

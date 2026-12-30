@@ -266,6 +266,7 @@ func (s *Server) restore(ctx context.Context) []storage.StorageImageID {
 				if err := s.recordFailedRestore(ctx, sb, pending); err != nil {
 					// Leave storage intact for recovery on the next start.
 					log.Errorf(ctx, "Cannot record network cleanup for %s: %v", sbID, err)
+
 					knownPods = append(knownPods, sb)
 
 					continue

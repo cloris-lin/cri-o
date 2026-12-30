@@ -99,7 +99,7 @@ func (s *Server) networkStart(
 
 	podSetUpStart := time.Now()
 
-	task = newPendingNetworkCleanup(sb, podNetwork, removeNamespaces)
+	task = newPendingNetworkCleanup(sb, &podNetwork, removeNamespaces)
 	_, err = s.config.CNIPlugin().SetUpPodWithContext(startCtx, podNetwork)
 	if err != nil {
 		return nil, nil, fmt.Errorf(
@@ -327,7 +327,12 @@ func (s *Server) tearDownPodNetwork(
 	}
 
 	if err := s.config.CNIPlugin().TearDownPodWithContext(stopCtx, *pod); err != nil {
-		return fmt.Errorf("network teardown failed for pod sandbox %s(%s): %w", pod.Name, pod.ID, err)
+		return fmt.Errorf(
+			"network teardown failed for pod sandbox %s(%s): %w",
+			pod.Name,
+			pod.ID,
+			err,
+		)
 	}
 
 	return nil
