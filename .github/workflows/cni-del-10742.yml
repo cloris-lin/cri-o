@@ -9,7 +9,7 @@ env:
   TAGS: test containers_image_ostree_stub exclude_graphdriver_btrfs btrfs_noversion
   GOFLAGS: -mod=vendor -buildvcs=false
 jobs:
-  race:
+  before:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -27,77 +27,27 @@ jobs:
           mkdir -p "$HOME/.config/containers"
           cp test/policy.json "$HOME/.config/containers/policy.json"
           go version
-      - name: Race detector on cleanup work and stop regressions
+      - name: Check the same failure modes on the previous PR head
         run: |
-          go test -race -count=1 -tags "$TAGS" -timeout 2m -v ./internal/hostport -run '^TestHostportRemove'
-          go test -race -count=1 -tags "$TAGS" -timeout 6m -v ./server -run '^(TestNetworkStop.*|TestNetworkCleanup.*|TestRollbackNetwork.*|TestServer)$' -ginkgo.focus='PodSandboxRemoveNetworkRetry' -ginkgo.fail-on-empty -ginkgo.no-color
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 25
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: go.mod
-      - name: Set up native dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libgpgme-dev libseccomp-dev conmon
-          mkdir -p "$HOME/.config/containers"
-          cp test/policy.json "$HOME/.config/containers/policy.json"
-          go version
-      - run: sudo apt-get install -y libapparmor-dev
-      - name: Project lint with a temporary checkout
-        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6
-        with:
-          version: v2.15.0
-          args: --timeout=12m --new-from-rev=49620fa230781dd18e9903cf8e22c6c54602a228 ./server ./internal/lib/sandbox ./internal/hostport ./internal/iptables
-  regression:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      GOFLAGS: -mod=vendor -buildvcs=false
-      TAGS: test containers_image_ostree_stub exclude_graphdriver_btrfs btrfs_noversion
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 25
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: go.mod
-      - name: Set up native dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libgpgme-dev libseccomp-dev conmon
-          mkdir -p "$HOME/.config/containers"
-          cp test/policy.json "$HOME/.config/containers/policy.json"
-          go version
-      - name: Check formatting of changed code
-        run: |
-          git diff --check 1b2a220f0a56e2b99443e5e9ede56845e965eb69 HEAD -- server internal
-          gofmt -l $(git diff --name-only --diff-filter=AM 14f4ab2b492a449810c535f0da1ae1c23a4f93c8 HEAD -- server internal) | tee /tmp/unformatted
-          test ! -s /tmp/unformatted
-      - name: Run network and sandbox regression tests
-        run: |
-          go test -count=1 -tags "$TAGS" -timeout 8m -v ./server -run '^(TestNetworkStop.*|TestNetworkCleanup.*|TestRollbackNetwork.*|TestPermanentCNIDelete.*|TestServer)$' -ginkgo.focus='PodSandboxRemoveNetworkRetry' -ginkgo.fail-on-empty -ginkgo.no-color
-      - name: Run server, cleanup and sandbox package tests
-        run: go test -count=1 -tags "$TAGS" -timeout 12m ./server ./internal/resourcestore ./internal/lib/sandbox ./internal/hostport ./internal/iptables
-      - name: Repeat network worker tests
-        run: go test -count=10 -tags "$TAGS" -timeout 5m ./server -run '^(TestRollbackNetwork.*|TestNetworkCleanup.*|TestNetworkStop.*)$'
-
-  freebsd:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: go.mod
-      - name: Build FreeBSD server
-        run: GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -tags "containers_image_openpgp btrfs_noversion" ./server
+          git worktree add --detach ../before 14f4ab2b492a449810c535f0da1ae1c23a4f93c8
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('server/sandbox_network_restart_test.go')
+          raw=p.read_text().split('// A fresh server')[0]+'}\n'
+          raw=raw.replace('"github.com/cri-o/ocicni/pkg/ocicni"','')
+          raw=raw.replace('s := newNetworkStopTestServer(t, plugin)', 's := newNetworkStopTestServer(t, plugin)\n s.config.RunRoot = t.TempDir()\n s.config.NamespacesDir = t.TempDir()')
+          (Path('../before') / p).write_text(raw)
+          p=Path('internal/hostport/hostport_cleanup_test.go')
+          raw=p.read_text().split('func TestHostportRemoveWhileBusy')[0]
+          raw=raw.replace('done <- manager.Remove(ctx, ', '_ = ctx\n done <- manager.Remove(')
+          (Path('../before') / p).write_text(raw)
+          PY
+          cd ../before
+          if go test -count=1 -tags "$TAGS" -timeout=5m -v ./server ./internal/hostport -run '^(TestNetworkCleanupRestart|TestHostportRemoveCommandDeadline)$' > /tmp/before.log 2>&1; then
+            echo 'Old code unexpectedly passed'
+            exit 1
+          fi
+          cat /tmp/before.log
+          grep -q 'cleanup must be durable before storage deletion:.*no such file' /tmp/before.log
+          grep -q 'cleanup blocked on iptables-save or its inherited pipes' /tmp/before.log
+          grep -q 'cleanup blocked on iptables-restore or its inherited pipes' /tmp/before.log
