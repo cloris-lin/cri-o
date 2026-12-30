@@ -32,6 +32,7 @@ func (s *Server) networkStart(
 	defer span.End()
 
 	attempted := false
+
 	cleaner.Add(ctx, "runSandbox: cleaning up network and namespaces for "+sb.ID(), func() error {
 		if !attempted {
 			return removeNamespaces()
@@ -41,7 +42,12 @@ func (s *Server) networkStart(
 		// hand off only the network work so the cleaner can release the name.
 		task := &pendingNetworkCleanup{sb: sb, removeNamespaces: removeNamespaces}
 		if err := s.cleanupNetwork(context.Background(), task); err != nil {
-			log.Warnf(ctx, "Retrying network cleanup for sandbox %s in the background: %v", sb.ID(), err)
+			log.Warnf(
+				ctx,
+				"Retrying network cleanup for sandbox %s in the background: %v",
+				sb.ID(),
+				err,
+			)
 			s.enqueueNetworkCleanup(task)
 		}
 

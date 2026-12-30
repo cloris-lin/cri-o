@@ -47,7 +47,11 @@ func (s *Server) enqueueNetworkCleanup(task *pendingNetworkCleanup) {
 	defer c.mu.Unlock()
 
 	if c.closed {
-		log.Warnf(context.Background(), "Server shutting down with pending network cleanup for %s", task.sb.ID())
+		log.Warnf(
+			context.Background(),
+			"Server shutting down with pending network cleanup for %s",
+			task.sb.ID(),
+		)
 
 		return
 	}
@@ -56,7 +60,10 @@ func (s *Server) enqueueNetworkCleanup(task *pendingNetworkCleanup) {
 		ctx, cancel := context.WithCancel(context.Background())
 		c.cancel = cancel
 		c.queue = workqueue.NewTypedRateLimitingQueue(
-			workqueue.NewTypedItemExponentialFailureRateLimiter[*pendingNetworkCleanup](500*time.Millisecond, time.Minute),
+			workqueue.NewTypedItemExponentialFailureRateLimiter[*pendingNetworkCleanup](
+				500*time.Millisecond,
+				time.Minute,
+			),
 		)
 
 		// Bound concurrency while allowing another sandbox to make progress
@@ -101,6 +108,7 @@ func (s *Server) stopNetworkCleanup() {
 	c := &s.networkCleanup
 
 	c.mu.Lock()
+
 	c.closed = true
 	if c.queue != nil {
 		c.cancel()
