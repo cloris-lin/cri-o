@@ -19,12 +19,18 @@ import (
 func newNetworkStopTestSandbox(t *testing.T) *sandbox.Sandbox {
 	t.Helper()
 
+	return networkStopTestSandboxWithID(t, "test-sandbox-id")
+}
+
+func networkStopTestSandboxWithID(t *testing.T, id string) *sandbox.Sandbox {
+	t.Helper()
+
 	builder := sandbox.NewBuilder()
 	builder.SetCreatedAt(time.Now())
-	builder.SetID("test-sandbox-id")
+	builder.SetID(id)
 
 	if err := builder.SetCRISandbox(
-		"test-sandbox-id",
+		id,
 		map[string]string{},
 		map[string]string{},
 		&types.PodSandboxMetadata{
@@ -166,13 +172,13 @@ func TestNetworkStopPersistentFailureKeepsRetryable(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	pluginMock := ocicnitypesmock.NewMockCNIPlugin(ctrl)
 	pluginMock.EXPECT().TearDownPodWithContext(gomock.Any(), gomock.Any()).
-		Return(errors.New("CNI DEL still failing")).Times(3)
+		Return(errors.New("CNI DEL still failing")).Times(7)
 
 	s := newNetworkStopTestServer(t, pluginMock)
 	sb := newNetworkStopTestSandbox(t)
 	ctx := context.Background()
 
-	for i := range 3 {
+	for i := range 7 {
 		if err := s.networkStop(ctx, sb); err == nil {
 			t.Fatalf("attempt %d: expected error", i)
 		}
@@ -205,28 +211,5 @@ func TestNetworkStopSuccessMarksStoppedOnce(t *testing.T) {
 
 	if err := s.networkStop(ctx, sb); err != nil {
 		t.Fatalf("second networkStop: %v", err)
-	}
-}
-
-func TestNetworkStopBeyondDeferralStillAttemptsDEL(t *testing.T) {
-	t.Parallel()
-
-	ctrl := gomock.NewController(t)
-	pluginMock := ocicnitypesmock.NewMockCNIPlugin(ctrl)
-	pluginMock.EXPECT().TearDownPodWithContext(gomock.Any(), gomock.Any()).
-		Return(errors.New("CNI DEL still failing")).Times(7)
-
-	s := newNetworkStopTestServer(t, pluginMock)
-	sb := newNetworkStopTestSandbox(t)
-	ctx := context.Background()
-
-	for attempt := 1; attempt <= 7; attempt++ {
-		if err := s.networkStop(ctx, sb); err == nil {
-			t.Fatalf("attempt %d: expected error", attempt)
-		}
-
-		if sb.NetworkStopped() {
-			t.Fatalf("attempt %d: network must remain retryable", attempt)
-		}
 	}
 }

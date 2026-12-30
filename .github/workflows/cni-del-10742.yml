@@ -26,8 +26,15 @@ jobs:
           mkdir -p "$HOME/.config/containers"
           cp test/policy.json "$HOME/.config/containers/policy.json"
           go version
+      - name: Check formatting of changed code
+        run: |
+          gofmt -d internal/lib/sandbox/sandbox.go server/sandbox_stop_linux.go server/sandbox_stop_freebsd.go server/sandbox_remove.go server/sandbox_network_retry_test.go server/sandbox_remove_retry_test.go server/sandbox_network.go server/sandbox_run_linux.go server/sandbox_run_freebsd.go server/server.go server/sandbox_network_cleanup.go server/sandbox_network_cleanup_test.go
       - name: Run network and sandbox regression tests
         run: |
           go test -count=1 -tags "$TAGS" -timeout 8m -v ./server -run '^(TestNetworkStop.*|TestNetworkCleanup.*|TestRollbackNetwork.*|TestPermanentCNIDelete.*|TestServer)$' -ginkgo.focus='PodSandboxRemoveNetworkRetry' -ginkgo.fail-on-empty -ginkgo.no-color
       - name: Run cleanup and sandbox package tests
         run: go test -count=1 -tags "$TAGS" -timeout 8m ./internal/resourcestore ./internal/lib/sandbox
+      - name: Repeat network worker tests
+        run: go test -count=10 -tags "$TAGS" -timeout 5m ./server -run '^(TestRollbackNetwork.*|TestNetworkCleanup.*|TestNetworkStop.*)$'
+      - name: Build FreeBSD server
+        run: GOOS=freebsd GOARCH=amd64 CGO_ENABLED=0 go build -tags "containers_image_openpgp btrfs_noversion" ./server
