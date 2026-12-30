@@ -12,7 +12,6 @@ import (
 
 	"github.com/cri-o/cri-o/internal/hostport"
 	"github.com/cri-o/cri-o/internal/lib/sandbox"
-	"github.com/cri-o/cri-o/pkg/config"
 	ocicnitypesmock "github.com/cri-o/cri-o/test/mocks/ocicni"
 )
 
@@ -76,19 +75,15 @@ func newNetworkStopTestServer(t *testing.T, pluginMock *ocicnitypesmock.MockCNIP
 	pluginMock.EXPECT().StatusWithContext(gomock.Any()).Return(nil).AnyTimes()
 	pluginMock.EXPECT().Shutdown().Return(nil).AnyTimes()
 
-	cfg, err := config.DefaultConfig()
-	if err != nil {
-		t.Fatalf("DefaultConfig: %v", err)
-	}
+	// DefaultConfig initializes process-wide cgroup and RDT state.
+	// These parallel tests only need a per-server CNI plugin.
+	s := &Server{hostportManager: hostport.NewNoopHostportManager()}
 
-	if err := cfg.SetCNIPlugin(pluginMock); err != nil {
+	if err := s.config.SetCNIPlugin(pluginMock); err != nil {
 		t.Fatalf("SetCNIPlugin: %v", err)
 	}
 
-	return &Server{
-		config:          *cfg,
-		hostportManager: hostport.NewNoopHostportManager(),
-	}
+	return s
 }
 
 func TestNetworkStopValidNetNSFailureRetries(t *testing.T) {
